@@ -169,10 +169,11 @@ function desfase(t){ const p=piso(t.piso_id); if(!t.salgo||!t.entro||!p.max||t.s
 const desTxt=d=>d===null?"":d>0?"+"+fm(d)+" sobre lo previsto":d<0?fm(-d)+" menos de lo previsto":"En tiempo";
 const corto=t=>{const p=piso(t.piso_id);if(p.interno) return "trabajo interno"+(t.entro?" · "+hm(t.entro)+(t.salgo?"–"+hm(t.salgo):""):"");return (p.sale||"?")+"–"+(t.pax===0?"sin entrada"+(t.prox_fecha?" (llegan "+(t.prox_pax??"?")+" el "+corta(t.prox_fecha)+")":""):(p.entra||"?")+" · "+(t.pax==null?"?":t.pax)+" pers.")};
 const horas=t=>t.salgo&&t.salgo===t.entro?"Marcado como terminado por administración a las "+hm(t.salgo):[t.entro&&"Entra "+hm(t.entro),t.salgo&&"Sale "+hm(t.salgo),t.salgo&&t.entro&&"Tarda "+durm(new Date(t.salgo)-new Date(t.entro))].filter(Boolean).join(" · ");
-const incs=t=>t.inc.length?`<div class="inc">${t.inc.map(i=>`<div><strong>Incidencia ${hm(i.creado)}${i.quien?" · "+esc(i.quien):""}:</strong> ${esc(i.texto)}</div>`).join("")}</div>`:"";
+const incs=t=>t.inc.length?`<div class="inc">${t.inc.map(i=>`<div><strong>Observación ${hm(i.creado)}${i.quien?" · "+esc(i.quien):""}:</strong> ${esc(i.texto)}</div>`).join("")}</div>`:"";
 const clave=t=>t.pax===0?"99":(piso(t.piso_id).entra||"98");
 const orden=(a,b)=>ORD[est(a)]-ORD[est(b)]||clave(a).localeCompare(clave(b))||piso(a.piso_id).nombre.localeCompare(piso(b.piso_id).nombre,"es");
-const info=t=>piso(t.piso_id).externo?`<div class="meta">Limpieza de empresa externa</div><div class="meta">${t.pax===0?entra(t):"Entran "+(t.pax==null?"personas por confirmar":npers(t.pax))+" ese día"}</div>${t.salgo?`<div class="meta">Marcado como hecho a las ${hm(t.salgo)}</div>`:""}`:piso(t.piso_id).interno?`<div class="meta">Trabajo interno, no es un piso. Marca "Entro" al empezar y "Salgo" al terminar.</div>`:`<div class="meta">${sale(t)}</div><div class="${t.pax!==0&&est(t)==="pend"?"urg":"meta"}">${entra(t)}</div>${hueco(t)?`<div class="meta">${hueco(t)}</div>`:""}${prev(t)?`<div class="meta">${prev(t)}</div>`:""}`;
+const movTxt=t=>t.movida_de?`<div class="urg">Pasada aquí desde el ${corta(t.movida_de)} (en Amenitiz la salida es ese día)</div>`:"";
+const info=t=>movTxt(t)+(piso(t.piso_id).externo?`<div class="meta">Limpieza de empresa externa</div><div class="meta">${t.pax===0?entra(t):"Entran "+(t.pax==null?"personas por confirmar":npers(t.pax))+" ese día"}</div>${t.salgo?`<div class="meta">Marcado como hecho a las ${hm(t.salgo)}</div>`:""}`:piso(t.piso_id).interno?`<div class="meta">Trabajo interno, no es un piso. Marca "Entro" al empezar y "Salgo" al terminar.</div>`:`<div class="meta">${sale(t)}</div><div class="${t.pax!==0&&est(t)==="pend"?"urg":"meta"}">${entra(t)}</div>${hueco(t)?`<div class="meta">${hueco(t)}</div>`:""}${prev(t)?`<div class="meta">${prev(t)}</div>`:""}`);
 const INICIO="2026-10-12"; // primer día de uso real de la app: los días anteriores no se evalúan
 let miaFn=()=>true;
 function estDia(f){
@@ -297,12 +298,14 @@ function pintarPlan(delDia,dias){
   if(!delDia.length) h+=`<div class="empty">No hay limpiezas este día. Añade un piso con el formulario de abajo.</div>`;
   h+=[...delDia].sort((a,b)=>(a.limpiadora_id?1:0)-(b.limpiadora_id?1:0)||orden(a,b)).map(t=>{
     const e=est(t), z=piso(t.piso_id), d=desfase(t), q=pers(t.limpiadora_id);
+    const mov=(gestiona(t)||D.yo.rol==="admin")&&!t.entro&&!z.interno?`<div class="acts">${t.fecha>D.hoy?`<button type="button" class="btn sec slim" data-a="mover" data-d="-1" data-id="${t.id}">← Pasar al día anterior</button>`:""}<button type="button" class="btn sec slim" data-a="mover" data-d="1" data-id="${t.id}">Pasar al día siguiente →</button></div>`:"";
     const ctl=z.externo?(D.yo.rol==="admin"?`<div class="acts">${t.salgo?`<button type="button" class="btn sec" data-a="corregir" data-id="${t.id}">Deshacer</button>`:`<button type="button" class="btn" data-a="hecho" data-id="${t.id}">Hecho</button><button type="button" class="btn sec slim" data-a="quitar" data-id="${t.id}">${armado==="q"+t.id?"Confirmar":"Quitar"}</button>`}</div>`:""):gestiona(t)?`<div class="acts">${t.origen==="amenitiz"?`<span class="paxl">${t.pax===0?"No entra nadie":t.pax==null?"Personas por confirmar":npers(t.pax)} · Amenitiz</span>`:`<label class="paxl">Personas<input data-pax="${t.id}" id="pax-${t.id}" type="number" min="0" max="30" step="1" inputmode="numeric" placeholder="?" value="${t.pax==null?"":t.pax}" aria-label="Personas que entran en ${esc(z.nombre)}"></label>`}<select data-asig="${t.id}" id="asig-${t.id}" aria-label="Quién limpia ${esc(z.nombre)}" style="flex:1">${opcionesEquipo(t.limpiadora_id,t.fecha)}</select>${D.yo.rol==="admin"&&!t.salgo?`<button type="button" class="btn slim" data-a="hecho" data-id="${t.id}">Terminado</button>`:""}${t.entro?`<button type="button" class="btn sec slim" data-a="corregir" data-id="${t.id}">Borrar horas</button>`:`<button type="button" class="btn sec slim" data-a="quitar" data-id="${t.id}">${armado==="q"+t.id?"Confirmar":"Quitar"}</button>`}</div>`:"";
     return `<article class="piso ${e}">
       <div class="row"><div>${z.externo?'<div class="new">Empresa externa</div>':z.otra_zona?'<div class="new">Otra zona</div>':t.nueva?'<div class="new">Reserva nueva</div>':""}<div class="name">${esc(z.nombre)}${z.interno||t.pax==null?"":` <span class="huesp">${badge(t)}</span>`}</div>${info(t)}
       ${horas(t)?`<div class="meta">${horas(t)}</div>`:""}${d!==null?`<div class="${d>0?"urg":"meta"}">${desTxt(d)}</div>`:""}${t.baja?'<div class="urg">Esta salida ya no figura en Amenitiz. Quítala si se ha cancelado.</div>':""}</div>
       <span class="pill">${z.externo?(t.salgo?"Hecho":"Empresa externa"):!t.limpiadora_id?"Sin asignar":e==="hecho"?"Listo para check-in":LAB[e]}</span></div>
-      ${!gestiona(t)&&q?`<div class="meta">Limpia ${esc(q.nombre)}</div>`:""}${incs(t)}${ctl}</article>`;
+      ${!gestiona(t)&&q?`<div class="meta">Limpia ${esc(q.nombre)}</div>`:""}${incs(t)}${ctl}${mov}
+      <form class="incform" data-id="${t.id}"><input id="inc-${t.id}" maxlength="500" aria-label="Observaciones de ${esc(z.nombre)}" placeholder="Observaciones: cuna, avería, algo que falta…"><button class="btn sec slim" type="submit">Añadir</button></form></article>`;
   }).join("");
   const pisosForm=D.pisos.filter(p=>!p.interno&&(D.yo.rol==="admin"||!p.otra_zona));
   h+=`<h2>Añadir una limpieza</h2><form class="addform" id="addform">
@@ -335,7 +338,7 @@ function pintarMios(delDia,dias){
     return `<article class="piso ${e}">
       <div class="row"><div>${AV.some(a=>a.tarea_id===t.id&&a.tipo!=="quitado")?'<div class="new">Nuevo para ti</div>':t.nueva?'<div class="new">Añadido esta semana</div>':""}<div class="name">${esc(z.nombre)}${z.interno||t.pax==null?"":` <span class="huesp">${badge(t)}</span>`}</div>${info(t)}${horas(t)?`<div class="meta">${horas(t)}</div>`:""}</div><span class="pill">${LAB[e]}</span></div>
       ${incs(t)}${b?`<div class="acts">${b}</div>`:""}
-      <form class="incform" data-id="${t.id}"><input id="inc-${t.id}" maxlength="500" aria-label="Incidencia en ${esc(z.nombre)}" placeholder="Escribe una incidencia"><button class="btn sec slim" type="submit">Enviar</button></form>
+      <form class="incform" data-id="${t.id}"><input id="inc-${t.id}" maxlength="500" aria-label="Observaciones de ${esc(z.nombre)}" placeholder="Observaciones: cuna, avería, algo que falta…"><button class="btn sec slim" type="submit">Enviar</button></form>
     </article>`;
   }).join("");
   h+=`<h2>Tu semana</h2><div class="tw"><table><tbody>${dias.map(f=>{const l=D.tareas.filter(t=>t.fecha===f&&t.limpiadora_id===D.yo.id).sort(orden);
@@ -396,6 +399,7 @@ $("app").addEventListener("click",async e=>{
   const confirma=k=>{ if(armado===k){ armado=null; return true; } armado=k; pintar(); return false; };
   if(a==="entro"||a==="salgo"){ b.disabled=true; await hacer("marcar",{p_tarea:id,p_accion:a}); }
   else if(a==="corregir"){ if(confirma("c"+id)) await hacer("marcar",{p_tarea:id,p_accion:"corregir"}); }
+  else if(a==="mover"){ const t=D.tareas.find(x=>x.id===id); if(!t) return; const nf=add(t.fecha,+b.dataset.d); b.disabled=true; await hacer("editar_tarea",{p_tarea:id,p_cambios:{fecha:nf}}); if(!D.tareas.some(x=>x.id===id&&x.fecha===t.fecha)) toast(piso(t.piso_id).nombre+" pasa al "+corta(nf)+"."); }
   else if(a==="hecho"){ b.disabled=true; await hacer("marcar",{p_tarea:id,p_accion:"hecho"}); }
   else if(a==="interno"){ b.disabled=true; await hacer("nueva_tarea",{p_fecha:D.hoy,p_piso:id,p_pax:0,p_limpiadora:D.yo.id}); }
   else if(a==="quitar"){ if(confirma("q"+id)) await hacer("quitar_tarea",{p_tarea:id}); }
