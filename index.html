@@ -81,6 +81,9 @@ select,input,textarea{background:var(--surface);border:1px solid var(--line);bor
 .btn:disabled{opacity:.5}
 .inc{font-size:14px;border-top:1px dashed var(--line);padding-top:8px;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:4px}
 .incform{display:flex;gap:8px}
+.obsedit{display:flex;flex-wrap:wrap;gap:8px}
+.obsedit input{flex:1 1 180px}
+.lnk{background:none;border:0;padding:0 4px;color:var(--brand);text-decoration:underline;cursor:pointer;font:inherit}
 .incform input{flex:1}
 .paxl{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
 .paxl input{width:64px}
@@ -141,7 +144,7 @@ const fm=m=>{m=Math.round(m);return m<60?m+" min":Math.floor(m/60)+" h"+(m%60?" 
 const durm=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<1?"menos de 1 min":fm(m)};
 
 let ses=null, D=null, sem=0, dia=null, vista=null, paso={n:null}, cargando=false, armado=null;
-let H=null, mes=null, hq="", pendSync=null, syncMsg="", AV=[];
+let H=null, mes=null, hq="", pendSync=null, syncMsg="", AV=[], editObs=null;
 try{ ses=JSON.parse(store.get("sinese-sesion")||"null"); }catch(e){ ses=null; }
 
 const piso=id=>D.pisos.find(p=>p.id===id)||{nombre:"Piso",otra_zona:false};
@@ -169,7 +172,8 @@ function desfase(t){ const p=piso(t.piso_id); if(!t.salgo||!t.entro||!p.max||t.s
 const desTxt=d=>d===null?"":d>0?"+"+fm(d)+" sobre lo previsto":d<0?fm(-d)+" menos de lo previsto":"En tiempo";
 const corto=t=>{const p=piso(t.piso_id);if(p.interno) return "trabajo interno"+(t.entro?" · "+hm(t.entro)+(t.salgo?"–"+hm(t.salgo):""):"");return (p.sale||"?")+"–"+(t.pax===0?"sin entrada"+(t.prox_fecha?" (llegan "+(t.prox_pax??"?")+" el "+corta(t.prox_fecha)+")":""):(p.entra||"?")+" · "+(t.pax==null?"?":t.pax)+" pers.")};
 const horas=t=>t.salgo&&t.salgo===t.entro?"Marcado como terminado por administración a las "+hm(t.salgo):[t.entro&&"Entra "+hm(t.entro),t.salgo&&"Sale "+hm(t.salgo),t.salgo&&t.entro&&"Tarda "+durm(new Date(t.salgo)-new Date(t.entro))].filter(Boolean).join(" · ");
-const incs=t=>t.inc.length?`<div class="inc">${t.inc.map(i=>`<div><strong>Observación ${hm(i.creado)}${i.quien?" · "+esc(i.quien):""}:</strong> ${esc(i.texto)}</div>`).join("")}</div>`:"";
+const puedeObs=i=>i.pid===D.yo.id||D.yo.rol==="admin"||D.yo.rol==="encargada";
+const incs=t=>t.inc.length?`<div class="inc">${t.inc.map(i=>editObs===i.id?`<form class="obsedit" data-obs="${i.id}"><input id="obs-${i.id}" maxlength="500" value="${esc(i.texto)}" aria-label="Cambiar observación"><button class="btn slim" type="submit">Guardar</button><button class="btn sec slim" type="button" data-a="obsborrar" data-id="${i.id}">${armado==="o"+i.id?"Confirmar borrado":"Borrar"}</button><button class="btn sec slim" type="button" data-a="obscancel" data-id="${i.id}">Cancelar</button></form>`:`<div><strong>Observación ${hm(i.creado)}${i.quien?" · "+esc(i.quien):""}${i.editado?" (cambiada "+hm(i.editado)+")":""}:</strong> ${esc(i.texto)}${i.id&&puedeObs(i)?` <button type="button" class="lnk" data-a="obsedit" data-id="${i.id}">Editar</button>`:""}</div>`).join("")}</div>`:"";
 const clave=t=>t.pax===0?"99":(piso(t.piso_id).entra||"98");
 const orden=(a,b)=>ORD[est(a)]-ORD[est(b)]||clave(a).localeCompare(clave(b))||piso(a.piso_id).nombre.localeCompare(piso(b.piso_id).nombre,"es");
 const movTxt=t=>t.movida_de?`<div class="urg">Pasada aquí desde el ${corta(t.movida_de)} (en Amenitiz la salida es ese día)</div>`:"";
@@ -400,6 +404,9 @@ $("app").addEventListener("click",async e=>{
   if(a==="entro"||a==="salgo"){ b.disabled=true; await hacer("marcar",{p_tarea:id,p_accion:a}); }
   else if(a==="corregir"){ if(confirma("c"+id)) await hacer("marcar",{p_tarea:id,p_accion:"corregir"}); }
   else if(a==="mover"){ const t=D.tareas.find(x=>x.id===id); if(!t) return; const nf=add(t.fecha,+b.dataset.d); b.disabled=true; await hacer("editar_tarea",{p_tarea:id,p_cambios:{fecha:nf}}); if(!D.tareas.some(x=>x.id===id&&x.fecha===t.fecha)) toast(piso(t.piso_id).nombre+" pasa al "+corta(nf)+"."); }
+  else if(a==="obsedit"){ editObs=id; armado=null; pintar(); const i=$("obs-"+id); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } }
+  else if(a==="obscancel"){ editObs=null; armado=null; pintar(); }
+  else if(a==="obsborrar"){ if(confirma("o"+id)){ editObs=null; await hacer("editar_observacion",{p_id:id,p_texto:""}); } }
   else if(a==="hecho"){ b.disabled=true; await hacer("marcar",{p_tarea:id,p_accion:"hecho"}); }
   else if(a==="interno"){ b.disabled=true; await hacer("nueva_tarea",{p_fecha:D.hoy,p_piso:id,p_pax:0,p_limpiadora:D.yo.id}); }
   else if(a==="quitar"){ if(confirma("q"+id)) await hacer("quitar_tarea",{p_tarea:id}); }
@@ -432,6 +439,10 @@ $("app").addEventListener("submit",async e=>{
     if(!p){ toast("Elige un piso."); return; }
     await hacer("nueva_tarea",{p_fecha:dia,p_piso:+p,p_pax:v===""?null:Math.max(0,Math.round(+v)||0),p_limpiadora:q===""?null:+q}); return;
   }
+  if(f.classList.contains("obsedit")){
+    const v=f.querySelector("input").value.trim(); const id=+f.dataset.obs; editObs=null;
+    await hacer("editar_observacion",{p_id:id,p_texto:v}); return;
+  }
   if(f.classList.contains("incform")){
     const i=f.querySelector("input"), v=i.value.trim(); if(!v) return;
     i.blur(); await hacer("incidencia",{p_tarea:+f.dataset.id,p_texto:v});
@@ -441,7 +452,8 @@ $("b-salir").addEventListener("click",async()=>{
   const t=ses&&ses.token; ses=null; D=null; vista=null; store.del("sinese-sesion"); paso={n:null}; pintarLogin();
   if(t){ try{ await rpc("salir",{p_token:t}); }catch(e){} }
 });
-setInterval(()=>{ if(ses&&D&&!document.hidden) cargar(true); },30000);
+const escribiendo=()=>{const a=document.activeElement;return editObs!==null||(a&&$("app").contains(a)&&a.tagName==="INPUT"&&a.value!=="");};
+setInterval(()=>{ if(ses&&D&&!document.hidden&&!escribiendo()) cargar(true); },30000);
 document.addEventListener("visibilitychange",()=>{ if(ses&&D&&!document.hidden) cargar(true); });
 
 function leeHash(){
