@@ -144,7 +144,7 @@ const fm=m=>{m=Math.round(m);return m<60?m+" min":Math.floor(m/60)+" h"+(m%60?" 
 const durm=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<1?"menos de 1 min":fm(m)};
 
 let ses=null, D=null, sem=0, dia=null, vista=null, paso={n:null}, cargando=false, armado=null;
-let H=null, mes=null, hq="", pendSync=null, syncMsg="", AV=[], editObs=null;
+let H=null, mes=null, hq="", pendSync=null, syncMsg="", AV=[], editObs=null, OH=null, op="";
 try{ ses=JSON.parse(store.get("sinese-sesion")||"null"); }catch(e){ ses=null; }
 
 const piso=id=>D.pisos.find(p=>p.id===id)||{nombre:"Piso",otra_zona:false};
@@ -268,14 +268,15 @@ async function pintarLogin(){
 function pintar(){
   $("b-salir").hidden=false;
   const l=lunes(), dias=[0,1,2,3,4,5,6].map(i=>add(l,i));
-  const rol=D.yo.rol, tabs=rol==="admin"?[["plan","Planning"],["horas","Horas"],["equipo","Equipo"]]:rol==="encargada"?[["plan","Planning"],["mios","Mis pisos"]]:[];
-  $("t-tit").textContent=vista==="mios"?"Hola, "+D.yo.nombre:vista==="equipo"?"Equipo":vista==="horas"?"Horas trabajadas":"Planning de limpiezas";
-  $("t-sub").textContent=D.yo.nombre+" · "+(vista==="equipo"||vista==="horas"?"administración":largo(dia)+(dia===D.hoy?" · hoy":""));
+  const rol=D.yo.rol, tabs=rol==="admin"?[["plan","Planning"],["horas","Horas"],["equipo","Equipo"]].concat(D.yo.nombre==="Alejandro"?[["obs","Observaciones"]]:[]):rol==="encargada"?[["plan","Planning"],["mios","Mis pisos"]]:[];
+  $("t-tit").textContent=vista==="mios"?"Hola, "+D.yo.nombre:vista==="equipo"?"Equipo":vista==="horas"?"Horas trabajadas":vista==="obs"?"Histórico de observaciones":"Planning de limpiezas";
+  $("t-sub").textContent=D.yo.nombre+" · "+(vista==="equipo"||vista==="horas"||vista==="obs"?"administración":largo(dia)+(dia===D.hoy?" · hoy":""));
   let h=syncMsg?`<p class="aviso" id="syncmsg">${esc(syncMsg)}</p>`:"";
   if(AV.length) h+=`<div class="estado nuevo" id="avisos" style="margin-top:12px"><div>${AV.length===1?"Hay un cambio en tus pisos":"Hay "+AV.length+" cambios en tus pisos"}</div><span>${AV.map(a=>esc(a.texto)).join("<br>")}</span><div class="acts" style="margin-top:8px"><button type="button" class="btn slim" data-a="vistos">Entendido</button></div></div>`;
   if(tabs.length) h+=`<div class="tabs">${tabs.map(([k,n])=>`<button type="button" class="chip" data-vista="${k}" aria-pressed="${k===vista}">${n}</button>`).join("")}</div>`;
   if(vista==="equipo"){ $("app").innerHTML=h+pintarEquipo(); return; }
   if(vista==="horas"){ $("app").innerHTML=h+pintarHoras(); return; }
+  if(vista==="obs"){ $("app").innerHTML=h+pintarObs(); return; }
   const mia=t=>!piso(t.piso_id).interno&&(vista==="mios"?t.limpiadora_id===D.yo.id:(rol==="admin"||!piso(t.piso_id).otra_zona));
   miaFn=mia;
   const cuenta=f=>D.tareas.filter(t=>t.fecha===f&&mia(t)).length;
@@ -383,6 +384,25 @@ function pintarHoras(){
   return h;
 }
 
+async function cargarObs(){
+  try{ const r=await rpc("obs_historial",{p_token:ses.token}); if(r.error){ toast(r.error==="sesion"?"La sesión ha caducado. Entra de nuevo.":r.error); OH={filas:[]}; } else OH=r; }
+  catch(e){ toast("Sin conexión. Vuelve a intentarlo."); return; }
+  if(vista==="obs") pintar();
+}
+const fhm=t=>new Intl.DateTimeFormat("es-ES",{timeZone:TZ,weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}).format(new Date(t));
+const ACC={nueva:"Nueva",cambiada:"Cambiada",borrada:"Borrada"};
+function pintarObs(){
+  if(!OH){ cargarObs(); return '<p class="sum" style="margin-top:12px">Cargando…</p>'; }
+  const F=OH.filas||[], pisosObs=[...new Set(F.map(f=>f.piso))].sort((a,b)=>a.localeCompare(b,"es"));
+  const l=op?F.filter(f=>f.piso===op):F;
+  let h=`<p class="sum" style="margin-top:12px">Todo lo que se ha escrito en observaciones, lo más reciente arriba. Incluye los cambios y lo que se ha borrado. Solo lo ves tú.</p>
+  <div class="acts"><label class="paxl" style="font-size:14px">Piso <select id="o-piso"><option value="">Todos (${F.length})</option>${pisosObs.map(n=>`<option${n===op?" selected":""}>${esc(n)}</option>`).join("")}</select></label><button type="button" class="btn sec slim" data-a="obsrecargar">Actualizar</button></div>`;
+  if(!l.length) return h+'<div class="empty">Todavía no hay observaciones.</div>';
+  return h+l.map(f=>`<article class="piso ${f.accion==="borrada"?"pasado":f.accion==="cambiada"?"dentro":"plan"}"><div class="row"><div><div class="name">${esc(f.piso)}</div><div class="meta">Limpieza del ${f.fecha?esc(largo(f.fecha)):"?"}</div></div><span class="pill">${ACC[f.accion]||esc(f.accion)}</span></div>
+    <div${f.accion==="borrada"?' style="text-decoration:line-through"':""}>${esc(f.texto)}</div>
+    <div class="meta">${f.accion==="nueva"?"Escrita por "+esc(f.quien||"?"):(f.accion==="cambiada"?"Cambiada":"Borrada")+" por "+esc(f.por||"?")+(f.quien?" · la escribió "+esc(f.quien):"")} · ${esc(fhm(f.momento))}</div></article>`).join("");
+}
+
 function pintarEquipo(){
   return `<p class="sum">Si alguien olvida su PIN, restablécelo aquí: la próxima vez que entre elegirá uno nuevo.</p>`+
     D.personas.map(p=>`<article class="piso"><div class="row"><div><div class="name">${esc(p.nombre)}</div><div class="meta">${p.rol==="admin"?"Administración":p.rol==="encargada"?"Encargada":"Limpiadora"} · ${p.tiene_pin?"con PIN":"aún no ha entrado"}</div></div></div>
@@ -394,7 +414,7 @@ $("app").addEventListener("click",async e=>{
   const n=e.target.closest("[data-n]"); if(n){ paso.n=n.dataset.n; pintarLogin(); return; }
   if(e.target.id==="b-otro"){ paso.n=null; pintarLogin(); return; }
   if(!D) return;
-  const v=e.target.closest("[data-vista]"); if(v){ vista=v.dataset.vista; armado=null; if(vista==="horas") H=null; pintar(); return; }
+  const v=e.target.closest("[data-vista]"); if(v){ vista=v.dataset.vista; armado=null; if(vista==="horas") H=null; if(vista==="obs") OH=null; pintar(); return; }
   const m=e.target.closest("[data-mes]"); if(m){ if(m.disabled) return; const p=pd(mes+"-01"); p.setUTCMonth(p.getUTCMonth()+(+m.dataset.mes)); mes=fd(p).slice(0,7); pintar(); return; }
   const d=e.target.closest("[data-dia]"); if(d){ dia=d.dataset.dia; armado=null; pintar(); return; }
   if(e.target.id==="wk-prev"||e.target.id==="wk-next"){ sem+=e.target.id==="wk-next"?1:-1; dia=null; armado=null; await cargar(false); return; }
@@ -407,6 +427,7 @@ $("app").addEventListener("click",async e=>{
   else if(a==="obsedit"){ editObs=id; armado=null; pintar(); const i=$("obs-"+id); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } }
   else if(a==="obscancel"){ editObs=null; armado=null; pintar(); }
   else if(a==="obsborrar"){ if(confirma("o"+id)){ editObs=null; await hacer("editar_observacion",{p_id:id,p_texto:""}); } }
+  else if(a==="obsrecargar"){ OH=null; pintar(); }
   else if(a==="hecho"){ b.disabled=true; await hacer("marcar",{p_tarea:id,p_accion:"hecho"}); }
   else if(a==="interno"){ b.disabled=true; await hacer("nueva_tarea",{p_fecha:D.hoy,p_piso:id,p_pax:0,p_limpiadora:D.yo.id}); }
   else if(a==="quitar"){ if(confirma("q"+id)) await hacer("quitar_tarea",{p_tarea:id}); }
@@ -416,6 +437,7 @@ $("app").addEventListener("click",async e=>{
 $("app").addEventListener("change",async e=>{
   if(!D) return;
   if(e.target.id==="h-quien"){ hq=e.target.value; pintar(); return; }
+  if(e.target.id==="o-piso"){ op=e.target.value; pintar(); return; }
   const x=e.target.closest("[data-pax]");
   if(x){ const v=x.value.trim(); await hacer("editar_tarea",{p_tarea:+x.dataset.pax,p_cambios:{pax:v===""?null:Math.max(0,Math.round(+v)||0)}}); return; }
   const s=e.target.closest("[data-asig]");
