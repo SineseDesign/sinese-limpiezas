@@ -144,7 +144,7 @@ const fm=m=>{m=Math.round(m);return m<60?m+" min":Math.floor(m/60)+" h"+(m%60?" 
 const durm=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<1?"menos de 1 min":fm(m)};
 
 let ses=null, D=null, sem=0, dia=null, vista=null, paso={n:null}, cargando=false, armado=null;
-let H=null, mes=null, hq="", pendSync=null, syncMsg="", AV=[], editObs=null, OH=null, op="";
+let H=null, mes=null, hq="", pendSync=null, syncMsg="", AV=[], editObs=null, OH=null, op="", ovista="pend";
 try{ ses=JSON.parse(store.get("sinese-sesion")||"null"); }catch(e){ ses=null; }
 
 const piso=id=>D.pisos.find(p=>p.id===id)||{nombre:"Piso",otra_zona:false};
@@ -393,14 +393,23 @@ const fhm=t=>new Intl.DateTimeFormat("es-ES",{timeZone:TZ,weekday:"short",day:"n
 const ACC={nueva:"Nueva",cambiada:"Cambiada",borrada:"Borrada"};
 function pintarObs(){
   if(!OH){ cargarObs(); return '<p class="sum" style="margin-top:12px">Cargando…</p>'; }
-  const F=OH.filas||[], pisosObs=[...new Set(F.map(f=>f.piso))].sort((a,b)=>a.localeCompare(b,"es"));
-  const l=op?F.filter(f=>f.piso===op):F;
-  let h=`<p class="sum" style="margin-top:12px">Todo lo que se ha escrito en observaciones, lo más reciente arriba. Incluye los cambios y lo que se ha borrado. Solo lo ves tú.</p>
-  <div class="acts"><label class="paxl" style="font-size:14px">Piso <select id="o-piso"><option value="">Todos (${F.length})</option>${pisosObs.map(n=>`<option${n===op?" selected":""}>${esc(n)}</option>`).join("")}</select></label><button type="button" class="btn sec slim" data-a="obsrecargar">Actualizar</button></div>`;
-  if(!l.length) return h+'<div class="empty">Todavía no hay observaciones.</div>';
-  return h+l.map(f=>`<article class="piso ${f.accion==="borrada"?"pasado":f.accion==="cambiada"?"dentro":"plan"}"><div class="row"><div><div class="name">${esc(f.piso)}</div><div class="meta">Limpieza del ${f.fecha?esc(largo(f.fecha)):"?"}</div></div><span class="pill">${ACC[f.accion]||esc(f.accion)}</span></div>
-    <div${f.accion==="borrada"?' style="text-decoration:line-through"':""}>${esc(f.texto)}</div>
-    <div class="meta">${f.accion==="nueva"?"Escrita por "+esc(f.quien||"?"):(f.accion==="cambiada"?"Cambiada":"Borrada")+" por "+esc(f.por||"?")+(f.quien?" · la escribió "+esc(f.quien):"")} · ${esc(fhm(f.momento))}</div></article>`).join("");
+  const F=OH.filas||[], G=new Map();
+  F.forEach(f=>{ if(!G.has(f.obs)) G.set(f.obs,[]); G.get(f.obs).push(f); }); // cada observación con sus cambios, lo más reciente primero
+  const todas=[...G.values()].map(ev=>({id:ev[0].obs,ult:ev[0],ev,res:ev[0].resuelta}));
+  const pend=todas.filter(o=>!o.res), sol=todas.filter(o=>o.res);
+  const pisosObs=[...new Set(todas.map(o=>o.ult.piso))].sort((a,b)=>a.localeCompare(b,"es"));
+  let l=(ovista==="sol"?sol:pend); if(op) l=l.filter(o=>o.ult.piso===op);
+  let h=`<p class="sum" style="margin-top:12px">Las observaciones que se han escrito en los pisos, con sus cambios. Cuando algo esté resuelto, pulsa "Solucionado" y pasa a la lista de solucionadas. Solo lo ves tú.</p>
+  <div class="tabs"><button type="button" class="chip" data-a="ovista" data-id="0" data-v="pend" aria-pressed="${ovista!=="sol"}">Pendientes (${pend.length})</button><button type="button" class="chip" data-a="ovista" data-id="0" data-v="sol" aria-pressed="${ovista==="sol"}">Solucionadas (${sol.length})</button></div>
+  <div class="acts"><label class="paxl" style="font-size:14px">Piso <select id="o-piso"><option value="">Todos</option>${pisosObs.map(n=>`<option${n===op?" selected":""}>${esc(n)}</option>`).join("")}</select></label><button type="button" class="btn sec slim" data-a="obsrecargar" data-id="0">Actualizar</button></div>`;
+  if(!l.length) return h+`<div class="empty">${ovista==="sol"?"No hay observaciones solucionadas.":"No hay observaciones pendientes."}</div>`;
+  return h+l.map(o=>{ const u=o.ult, borrada=u.accion==="borrada";
+    const linea=f=>`<div class="meta">${f.accion==="nueva"?"Escrita por "+esc(f.quien||"?"):(f.accion==="cambiada"?"Cambiada por ":"Borrada en el piso por ")+esc(f.por||"?")} · ${esc(fhm(f.momento))}${f.accion!=="nueva"&&f!==u?": "+esc(f.texto):""}</div>`;
+    const btn=ovista==="sol"
+      ?`<button type="button" class="btn sec slim" data-a="oreabrir" data-id="${o.id}">Volver a pendientes</button><button type="button" class="btn sec slim" data-a="oborrar" data-id="${o.id}">${armado==="b"+o.id?"Confirmar: borrar para siempre":"Borrar del histórico"}</button>`
+      :`<button type="button" class="btn slim" data-a="oresolver" data-id="${o.id}">Solucionado</button><button type="button" class="btn sec slim" data-a="oborrar" data-id="${o.id}">${armado==="b"+o.id?"Confirmar: borrar para siempre":"Borrar"}</button>`;
+    return `<article class="piso ${ovista==="sol"?"hecho":borrada?"pasado":"plan"}"><div class="row"><div><div class="name">${esc(u.piso)}</div><div class="meta">Limpieza del ${u.fecha?esc(largo(u.fecha)):"?"}</div></div>${o.res?`<span class="pill">Solucionada ${esc(fhm(o.res))}</span>`:borrada?'<span class="pill">Borrada en el piso</span>':""}</div>
+      <div${borrada?' style="text-decoration:line-through"':""}>${esc(u.texto)}</div>${o.ev.slice().reverse().map(linea).join("")}<div class="acts">${btn}</div></article>`; }).join("");
 }
 
 function pintarEquipo(){
@@ -428,6 +437,8 @@ $("app").addEventListener("click",async e=>{
   else if(a==="obscancel"){ editObs=null; armado=null; pintar(); }
   else if(a==="obsborrar"){ if(confirma("o"+id)){ editObs=null; await hacer("editar_observacion",{p_id:id,p_texto:""}); } }
   else if(a==="obsrecargar"){ OH=null; pintar(); }
+  else if(a==="ovista"){ ovista=b.dataset.v; armado=null; pintar(); }
+  else if(a==="oresolver"||a==="oreabrir"||(a==="oborrar"&&confirma("b"+id))){ b.disabled=true; try{ const r=await rpc("obs_resolver",{p_token:ses.token,p_obs:id,p_accion:a==="oresolver"?"resolver":a==="oreabrir"?"reabrir":"borrar"}); if(r.error) toast(r.error); else toast(a==="oresolver"?"Pasada a solucionadas.":a==="oreabrir"?"Vuelve a pendientes.":"Borrada del histórico."); }catch(e){ toast("Sin conexión. No se ha guardado."); } armado=null; await cargarObs(); }
   else if(a==="hecho"){ b.disabled=true; await hacer("marcar",{p_tarea:id,p_accion:"hecho"}); }
   else if(a==="interno"){ b.disabled=true; await hacer("nueva_tarea",{p_fecha:D.hoy,p_piso:id,p_pax:0,p_limpiadora:D.yo.id}); }
   else if(a==="quitar"){ if(confirma("q"+id)) await hacer("quitar_tarea",{p_tarea:id}); }
