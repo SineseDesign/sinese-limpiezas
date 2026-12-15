@@ -268,7 +268,7 @@ async function pintarLogin(){
 function pintar(){
   $("b-salir").hidden=false;
   const l=lunes(), dias=[0,1,2,3,4,5,6].map(i=>add(l,i));
-  const rol=D.yo.rol, tabs=rol==="admin"?[["plan","Planning"],["horas","Horas"],["equipo","Equipo"]].concat(D.yo.nombre==="Alejandro"?[["obs","Observaciones"]]:[]):rol==="encargada"?[["plan","Planning"],["mios","Mis pisos"]]:[];
+  const rol=D.yo.rol, tabs=rol==="admin"?[["plan","Planning"],["horas","Horas"],["equipo","Equipo"]].concat([["obs","Observaciones"]]):rol==="encargada"?[["plan","Planning"],["mios","Mis pisos"]]:[];
   $("t-tit").textContent=vista==="mios"?"Hola, "+D.yo.nombre:vista==="equipo"?"Equipo":vista==="horas"?"Horas trabajadas":vista==="obs"?"Histórico de observaciones":"Planning de limpiezas";
   $("t-sub").textContent=D.yo.nombre+" · "+(vista==="equipo"||vista==="horas"||vista==="obs"?"administración":largo(dia)+(dia===D.hoy?" · hoy":""));
   let h=syncMsg?`<p class="aviso" id="syncmsg">${esc(syncMsg)}</p>`:"";
@@ -401,7 +401,7 @@ function pintarObs(){
   const pend=todas.filter(o=>!o.res), sol=todas.filter(o=>o.res);
   const pisosObs=[...new Set(todas.map(o=>o.ult.piso))].sort((a,b)=>a.localeCompare(b,"es"));
   let l=(ovista==="sol"?sol:pend); if(op) l=l.filter(o=>o.ult.piso===op);
-  let h=`<p class="sum" style="margin-top:12px">Las observaciones que se han escrito en los pisos, con sus cambios. Cuando algo esté resuelto, pulsa "Solucionado" y pasa a la lista de solucionadas. Solo lo ves tú.</p>
+  let h=`<p class="sum" style="margin-top:12px">Las observaciones que se han escrito en los pisos, con sus cambios. Cuando algo esté resuelto, pulsa "Solucionado" y pasa a la lista de solucionadas. Lo ve administración (Alejandro, Javi y Nuria).</p>
   <div class="tabs"><button type="button" class="chip" data-a="ovista" data-id="0" data-v="pend" aria-pressed="${ovista!=="sol"}">Pendientes (${pend.length})</button><button type="button" class="chip" data-a="ovista" data-id="0" data-v="sol" aria-pressed="${ovista==="sol"}">Solucionadas (${sol.length})</button></div>
   <div class="acts"><label class="paxl" style="font-size:14px">Piso <select id="o-piso"><option value="">Todos</option>${pisosObs.map(n=>`<option${n===op?" selected":""}>${esc(n)}</option>`).join("")}</select></label><button type="button" class="btn sec slim" data-a="obsrecargar" data-id="0">Actualizar</button></div>`;
   if(!l.length) return h+`<div class="empty">${ovista==="sol"?"No hay observaciones solucionadas.":"No hay observaciones pendientes."}</div>`;
