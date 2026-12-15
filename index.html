@@ -170,8 +170,9 @@ function entra(t){
 }
 function hueco(t){ const p=piso(t.piso_id); if(t.pax===0||!p.sale||!p.entra) return ""; const m=(+p.entra.slice(0,2)*60+ +p.entra.slice(3))-(+p.sale.slice(0,2)*60+ +p.sale.slice(3)); return "Hueco para limpiar: "+fm(m); }
 const prevTxt=t=>{const p=piso(t.piso_id);return !p.max?"":p.min===p.max?fm(p.min):fm(p.min)+" a "+fm(p.max)};
-const prev=t=>prevTxt(t)?"Limpieza prevista: "+prevTxt(t):"";
-function desfase(t){ const p=piso(t.piso_id); if(!t.salgo||!t.entro||!p.max||t.salgo===t.entro) return null; const r=(new Date(t.salgo)-new Date(t.entro))/60000; return r>p.max?Math.round(r-p.max):r<p.min?-Math.round(p.min-r):0; }
+// El tiempo previsto solo lo ve administración, no las limpiadoras ni la encargada
+const prev=t=>D.yo.rol==="admin"&&prevTxt(t)?"Limpieza prevista: "+prevTxt(t):"";
+function desfase(t){ const p=piso(t.piso_id); if(D.yo.rol!=="admin"||!t.salgo||!t.entro||!p.max||t.salgo===t.entro) return null; const r=(new Date(t.salgo)-new Date(t.entro))/60000; return r>p.max?Math.round(r-p.max):r<p.min?-Math.round(p.min-r):0; }
 const desTxt=d=>d===null?"":d>0?"+"+fm(d)+" sobre lo previsto":d<0?fm(-d)+" menos de lo previsto":"En tiempo";
 const corto=t=>{const p=piso(t.piso_id);if(p.interno) return "trabajo interno"+(t.entro?" · "+hm(t.entro)+(t.salgo?"–"+hm(t.salgo):""):"");return (p.sale||"?")+"–"+(t.pax===0?"sin entrada"+(t.prox_fecha?" (llegan "+(t.prox_pax??"?")+" el "+corta(t.prox_fecha)+")":""):(p.entra||"?")+" · "+(t.pax==null?"? pers.":corta2(t.pax,t.ninos)))};
 const horas=t=>t.salgo&&t.salgo===t.entro?"Marcado como terminado por administración a las "+hm(t.salgo):[t.entro&&"Entra "+hm(t.entro),t.salgo&&"Sale "+hm(t.salgo),t.salgo&&t.entro&&"Tarda "+durm(new Date(t.salgo)-new Date(t.entro))].filter(Boolean).join(" · ");
